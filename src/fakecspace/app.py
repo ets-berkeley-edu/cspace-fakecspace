@@ -463,31 +463,38 @@ async def create_relation(request: Request) -> Response:
 
 @app.get("/cspace-services/collectionobjects/{csid}")
 def get_object(csid: str, request: Request) -> Response:
-    """An Object record: its number, and for the sample sensitive objects the fields PAHMA's rules read."""
+    """An Object record: its number, and for the sample sensitive objects the fields PAHMA's rules read, where PAHMA
+    keeps them (its UI profile, cspace-ui-plugin-profile-pahma): the status and the legacy department are refNames in
+    collectionobjects_pahma; access limitations are in collectionobjects_anthropology, the type and level stored as
+    option keys (displayVisualRestriction, restriction)."""
     if (refused := _gate(request, "collectionobjects", "R")):
         return refused
-    o = store_of(request).objects.get(csid)
+    s = store_of(request)
+    o = s.objects.get(csid)
     if not o or o.get("deleted"):
         return Response(status_code=404)
     sens = o.get("sensitivity") or {}
+    statuses = "".join(f"<pahmaObjectStatus>{escape(vocab.ref(s, 'vocabularies', 'pahmaObjectStatuses', x))}"
+                       "</pahmaObjectStatus>" for x in sens.get("objectStatus", []))
     dept = sens.get("department")
-    common = (f"<objectNumber>{escape(o['objectNumber'])}</objectNumber>"
-              + (f"<responsibleDepartments><responsibleDepartment>{escape(dept)}</responsibleDepartment>"
-                 "</responsibleDepartments>" if dept else ""))
-    statuses = "".join(f"<pahmaObjectStatus>{escape(x)}</pahmaObjectStatus>" for x in sens.get("objectStatus", []))
+    pahma = ((f"<pahmaObjectStatusList>{statuses}</pahmaObjectStatusList>" if statuses else "")
+             + (f"<pahmaTmsLegacyDepartment>{escape(vocab.ref(s, 'vocabularies', 'pahmaTmsLegacyDepartments', dept))}"
+                "</pahmaTmsLegacyDepartment>" if dept else "")
+             + (f"<nagpraStatus>{escape(sens['nagpraStatus'])}</nagpraStatus>" if sens.get("nagpraStatus") else ""))
     restrictions = "".join(f"<accessRestrictionGroup><accessRestrictionType>{escape(a['type'])}"
                            f"</accessRestrictionType><accessRestrictionLevel>{escape(a['level'])}"
                            "</accessRestrictionLevel></accessRestrictionGroup>"
                            for a in sens.get("accessRestrictions", []))
-    pahma = ((f"<pahmaObjectStatusList>{statuses}</pahmaObjectStatusList>" if statuses else "")
-             + (f"<nagpraStatus>{escape(sens['nagpraStatus'])}</nagpraStatus>" if sens.get("nagpraStatus") else "")
-             + (f"<accessRestrictionGroupList>{restrictions}</accessRestrictionGroupList>" if restrictions else ""))
+    anthropology = f"<accessRestrictionGroupList>{restrictions}</accessRestrictionGroupList>" if restrictions else ""
     return _xml('<document name="collectionobjects">'
                 '<ns2:collectionobjects_common xmlns:ns2="http://collectionspace.org/services/collectionobject">'
-                f"{common}</ns2:collectionobjects_common>"
+                f"<objectNumber>{escape(o['objectNumber'])}</objectNumber></ns2:collectionobjects_common>"
                 '<ns2:collectionobjects_pahma '
                 'xmlns:ns2="http://collectionspace.org/services/collectionobject/local/pahma">'
-                f"{pahma}</ns2:collectionobjects_pahma></document>")
+                f"{pahma}</ns2:collectionobjects_pahma>"
+                '<ns2:collectionobjects_anthropology '
+                'xmlns:ns2="http://collectionspace.org/services/collectionobject/domain/anthropology">'
+                f"{anthropology}</ns2:collectionobjects_anthropology></document>")
 
 
 @app.post("/cspace-services/collectionobjects")
