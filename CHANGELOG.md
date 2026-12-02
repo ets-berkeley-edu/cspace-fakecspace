@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+`GET collectionobjects/<csid>` returns the sample sensitive Objects (12-2001 to 12-2003) in the shape PAHMA stores
+them (PAHMA's UI profile, `cspace-ui-plugin-profile-pahma`). A client that read the old shape must change: the BMU's
+`tenants/pahma.yaml` read `responsibleDepartment` and the type labels.
+
+- The department is `collectionobjects_pahma/pahmaTmsLegacyDepartment`, a refName
+  (`...:vocabularies:name(pahmaTmsLegacyDepartments):item:name(...)'Human Remains'`), not
+  `collectionobjects_common/responsibleDepartments/responsibleDepartment` as text.
+- The status, `collectionobjects_pahma/pahmaObjectStatusList/pahmaObjectStatus`, is a refName (vocabulary
+  `pahmaObjectStatuses`), not text.
+- Access limitations are in a new part, `collectionobjects_anthropology`
+  (`http://collectionspace.org/services/collectionobject/domain/anthropology`), under
+  `accessRestrictionGroupList/accessRestrictionGroup`, not in `collectionobjects_pahma`. The type is the option key
+  (`displayVisualRestriction`), not the label (`display/visual`).
+- `nagpraStatus` stays in `collectionobjects_pahma`, unchanged.
+
 ## 0.3.0
 
 - `GET media/<csid>` returns `media_<museum>`'s Approved for web as `approvedForWeb`, the element name CollectionSpace

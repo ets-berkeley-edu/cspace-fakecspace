@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 import pytest
+from defusedxml import ElementTree as SafeET
 from fastapi.testclient import TestClient
 
 from fakecspace.app import KEEP_BYTES, store
@@ -92,10 +93,35 @@ def test_objects_relations_and_groups(client: TestClient) -> None:
 
 
 def test_a_sensitive_object_carries_pahmas_fields(client: TestClient) -> None:
+    """The fields are where PAHMA keeps them (cspace-ui-plugin-profile-pahma): the status and department as refNames in
+    collectionobjects_pahma, the access limitations in collectionobjects_anthropology with option keys."""
     client.post("/_fake/seed", json={"set": "bmu"})
-    csid = next(c for c, o in store.objects.items() if o["objectNumber"] == "12-2002")
-    xml = client.get(f"/cspace-services/collectionobjects/{csid}", auth=ADMIN).text
-    assert "<nagpraStatus>under NAGPRA review</nagpraStatus>" in xml and "restriction" in xml
+
+    def get(number: str) -> Any:
+        csid = next(c for c, o in store.objects.items() if o["objectNumber"] == number)
+        r = client.get(f"/cspace-services/collectionobjects/{csid}", auth=ADMIN)
+        assert r.status_code == 200
+        return SafeET.fromstring(r.content)
+
+    pahma = "{http://collectionspace.org/services/collectionobject/local/pahma}collectionobjects_pahma"
+    anthro = "{http://collectionspace.org/services/collectionobject/domain/anthropology}collectionobjects_anthropology"
+    human_remains = get("12-2001")
+    assert human_remains.findtext(f"{pahma}/pahmaTmsLegacyDepartment") == (
+        "urn:cspace:pahma.cspace.berkeley.edu:vocabularies:name(pahmaTmsLegacyDepartments)"
+        ":item:name(HumanRemains1400000000000)'Human Remains'")
+    assert human_remains.findtext(f"{pahma}/pahmaObjectStatusList/pahmaObjectStatus") == (
+        "urn:cspace:pahma.cspace.berkeley.edu:vocabularies:name(pahmaObjectStatuses)"
+        ":item:name(culturallysensitive1400000000000)'culturally sensitive'")
+    assert human_remains.find(".//responsibleDepartment") is None
+
+    nagpra = get("12-2002")
+    assert nagpra.findtext(f"{pahma}/nagpraStatus") == "under NAGPRA review"
+    group = nagpra.find(f"{anthro}/accessRestrictionGroupList/accessRestrictionGroup")
+    assert group is not None
+    assert (group.findtext("accessRestrictionType"), group.findtext("accessRestrictionLevel")) == \
+        ("displayVisualRestriction", "restriction")
+    assert nagpra.find(f"{pahma}/accessRestrictionGroupList") is None
+
     deleted = next(c for c, o in store.objects.items() if o["deleted"])
     assert client.get(f"/cspace-services/collectionobjects/{deleted}", auth=ADMIN).status_code == 404
 

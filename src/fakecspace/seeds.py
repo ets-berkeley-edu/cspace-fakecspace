@@ -24,15 +24,18 @@ BMU_OBJECTS = [
 ]
 
 # Objects PAHMA treats as sensitive, or nearly so (BMU design: Protected files, Per-tenant signals). GET
-# collectionobjects/{csid} returns these fields with the element names in the BMU's tenants/pahma.yaml rules.
+# collectionobjects/{csid} returns these fields where PAHMA keeps them: the status and department as refNames (these
+# are their display names) in collectionobjects_pahma, the access limitations in collectionobjects_anthropology with
+# PAHMA's option keys (types displayVisualRestriction, publicationRestriction; levels preference, recommendation,
+# restriction).
 BMU_SENSITIVE_OBJECTS = [
     ("12-2001", "Sensitive: culturally sensitive, Human Remains department (the public portal hides its images)",
      {"objectStatus": ["culturally sensitive"], "department": "Human Remains"}),
     ("12-2002", "Sensitive: NAGPRA status and a display restriction at the restriction level",
      {"nagpraStatus": "under NAGPRA review",
-      "accessRestrictions": [{"type": "display/visual", "level": "restriction"}]}),
+      "accessRestrictions": [{"type": "displayVisualRestriction", "level": "restriction"}]}),
     ("12-2003", "Soft signal only: a display restriction at the preference level (a warning, not protected)",
-     {"accessRestrictions": [{"type": "display/visual", "level": "preference"}]}),
+     {"accessRestrictions": [{"type": "displayVisualRestriction", "level": "preference"}]}),
 ]
 
 
