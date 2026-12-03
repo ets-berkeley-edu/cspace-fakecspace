@@ -20,8 +20,9 @@ of the simulator.
   `intern`, `newstaff`, `reader`, `bmureader`) and Serena's (`serena`, `pahma-admin`, `viewer`; `admin` is a Serena
   admin of every museum).
 - **Records**: Media (GET, POST, search by `identificationNumber`, `title` or `blobCsid`), files attached with
-  `PUT media/<csid>/blob`, Objects, Relations, groups, Person and Organization terms, the languages vocabulary, and
-  the date parser.
+  `PUT media/<csid>/blob`, Objects, Relations, groups, Person, Organization and Place terms, the languages
+  vocabulary, and the date parser. A few places of PAHMA's place hierarchy, each linked to its broader place
+  (`relations?sbj=<place csid>&prd=hasBroader`).
 - **Files**: `media/<csid>/blob/content`, `media/<csid>/blob/derivatives/<name>/content`, `blobs/<csid>` and
   `blobs/<csid>/derivatives/<name>/content`. A file uploaded the BMU's way is served as the original and as every
   derivative (Thumbnail, Small, Medium, FullHD, OriginalJpeg). A file over 5 MB isn't kept: the record then has no

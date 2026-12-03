@@ -23,24 +23,36 @@ BMU_OBJECTS = [
     ("16-4711", "Ordinary"),
 ]
 
-# Objects PAHMA treats as sensitive, or nearly so (BMU design: Protected files, Per-tenant signals). GET
-# collectionobjects/{csid} returns these fields where PAHMA keeps them: the status and department as refNames (these
-# are their display names) in collectionobjects_pahma, the access limitations in collectionobjects_anthropology with
+# Objects PAHMA's public portal ETL treats as sensitive (cspace-solr-ucb pahma/mergeObjectsAndMediaPAHMA.py), or nearly
+# so: the BMU ticks Restricted for the sensitive ones (BMU design: Protected files, Per-tenant signals). GET
+# collectionobjects/{csid} returns these fields where PAHMA keeps them: the status, department and field collection
+# place as refNames (these are their display names) in collectionobjects_pahma; the object name, usage and brief
+# description as text in collectionobjects_common; the access limitations in collectionobjects_anthropology with
 # PAHMA's option keys (types displayVisualRestriction, publicationRestriction; levels preference, recommendation,
-# restriction).
+# restriction). The places are in vocab.PLACES.
 BMU_SENSITIVE_OBJECTS = [
     ("12-2001", "Sensitive: culturally sensitive, Human Remains department (the public portal hides its images)",
      {"objectStatus": ["culturally sensitive"], "department": "Human Remains"}),
-    ("12-2002", "Sensitive: NAGPRA status and a display restriction at the restriction level",
-     {"nagpraStatus": "under NAGPRA review",
+    ("12-2002", "Sensitive: culturally sensitive, in another department; also a display restriction, which the ETL "
+     "doesn't read",
+     {"objectStatus": ["culturally sensitive"], "department": "Nonnative California (archaeology and ethnology)",
       "accessRestrictions": [{"type": "displayVisualRestriction", "level": "restriction"}]}),
-    ("12-2003", "Soft signal only: a display restriction at the preference level (a warning, not protected)",
+    ("12-2003", "Not sensitive: a display restriction at the preference level only (the ETL doesn't read it)",
      {"accessRestrictions": [{"type": "displayVisualRestriction", "level": "preference"}]}),
+    ("12-2004", "Sensitive: from a US site, its usage is burial",
+     {"fieldCollectionPlace": "Alameda County, California", "usage": "burial"}),
+    ("12-2005", "Not sensitive: its usage is burial, but it isn't from a US site",
+     {"fieldCollectionPlace": "Cusco, Peru", "usage": "burial"}),
+    ("12-2006", "Sensitive: from a US site, its name is charm stone",
+     {"fieldCollectionPlace": "California", "objectName": "charm stone"}),
+    ("12-2007", "Sensitive: from a US site, \"human remains\" in its description",
+     {"fieldCollectionPlace": "Alameda County, California", "objectName": "basket",
+      "briefDescription": "Found with human remains"}),
 ]
 
 
 def bmu(store: Store) -> None:
-    """The BMU's samples: 14 Objects (three sensitive or nearly, one soft-deleted) and a Media record 15-1234 with no
+    """The BMU's samples: 18 Objects (seven sensitive or nearly, one soft-deleted) and a Media record 15-1234 with no
     file."""
     for number, note in BMU_OBJECTS:
         store.objects[new_csid()] = {"objectNumber": number, "deleted": False, "note": note}

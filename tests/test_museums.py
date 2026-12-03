@@ -53,7 +53,7 @@ def test_the_bmu_samples_are_seeded_on_request_and_once(client: TestClient) -> N
     assert not store.objects and not store.media  # empty until a client seeds
     assert client.post("/_fake/seed", json={"set": "bmu"}).json() == {"museum": "pahma", "seeded": ["bmu"]}
     client.post("/_fake/seed", json={"set": "bmu"})
-    assert len(store.objects) == 14 and len(store.media) == 1
+    assert len(store.objects) == 18 and len(store.media) == 1
     numbers = [o["objectNumber"] for o in client.get("/_fake/objects").json()]
     assert numbers.count("9-9999") == 2 and "3-1004" in numbers
     assert not stores["ucjeps"].objects

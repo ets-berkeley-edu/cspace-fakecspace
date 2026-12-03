@@ -5,6 +5,7 @@ It implements what the Bulk Media Uploader (BMU) and Serena (the media server) c
 - the signed-in account: accounts/0/accountperms and accounts/0/accountroles
 - searches: collectionobjects, media (by identificationNumber, title or blobCsid), groups, relations, authority terms
   and the languages vocabulary, and the date parser (structureddates)
+- PAHMA's place hierarchy: place terms and their hasBroader relations (relations?sbj=<place csid>&prd=hasBroader)
 - records: GET, and POST for Media, Objects, Relations and groups; PUT media/<csid>/blob attaches a file
 - files: media/<csid>/blob/content, media/<csid>/blob/derivatives/<name>/content, blobs/<csid>, and
   blobs/<csid>/derivatives/<name>/content
@@ -261,14 +262,14 @@ def search_terms(service: str, vocabulary: str, request: Request) -> Response:
                         f"</shortIdentifier><displayName>{escape(vocab.language_name(s, c))}</displayName>"
                         f"<refName>{escape(vocab.language_ref(s, c))}</refName></list-item>" for c in codes)
         return _xml(f"{_LIST}{items}</ns2:abstract-common-list>")
-    if service not in ("personauthorities", "orgauthorities"):
+    if service not in vocab.AUTHORITIES:
         return Response(status_code=404)
     if (refused := _gate(request, service, "R")):
         return refused
     q = request.query_params.get("pt", "").lower()
     matches = [n for n in vocab.term_names(service)
                if q in vocab.shown(s, n).lower() and vocab.short(n) not in s.term_states]  # wf_deleted=false
-    items = "".join(f"<list-item><csid>{uuid.uuid5(uuid.NAMESPACE_URL, n)}</csid>"
+    items = "".join(f"<list-item><csid>{vocab.term_csid(n)}</csid>"
                     f"<termDisplayName>{escape(vocab.shown(s, n))}</termDisplayName>"
                     f"<refName>{escape(vocab.ref(s, service, vocabulary, n))}</refName></list-item>"
                     for n in _page(matches, request))
@@ -278,8 +279,9 @@ def search_terms(service: str, vocabulary: str, request: Request) -> Response:
 @app.get("/cspace-services/{service}/urn:cspace:name({vocabulary})/items/urn:cspace:name({short})")
 def get_term(service: str, vocabulary: str, short: str, request: Request) -> Response:
     """One authority term by short identifier. A soft-deleted term is still read, with workflow state deleted, as
-    CollectionSpace does."""
-    if service not in ("personauthorities", "orgauthorities"):
+    CollectionSpace does. collectionspace_core's uri ends with the term's CSID (a client walking the place hierarchy
+    reads it there)."""
+    if service not in vocab.AUTHORITIES:
         return Response(status_code=404)
     s = store_of(request)
     s.term_reads.append(short)
@@ -291,8 +293,9 @@ def get_term(service: str, vocabulary: str, short: str, request: Request) -> Res
     state = s.term_states.get(short, "")
     if not name or state == "gone":
         return Response(status_code=404)
-    doc, ns, group = (("persons", "person", "personTermGroup") if service == "personauthorities"
-                      else ("organizations", "organization", "orgTermGroup"))
+    doc, ns, group = {"personauthorities": ("persons", "person", "personTermGroup"),
+                      "orgauthorities": ("organizations", "organization", "orgTermGroup"),
+                      "placeauthorities": ("places", "place", "placeTermGroup")}[service]
     common = f"{doc}_common"
     return _xml(f'<document name="{doc}"><ns2:{common} xmlns:ns2="http://collectionspace.org/services/{ns}">'
                 f"<shortIdentifier>{escape(short)}</shortIdentifier>"
@@ -300,6 +303,7 @@ def get_term(service: str, vocabulary: str, short: str, request: Request) -> Res
                 f"<{group}List><{group}><termDisplayName>{escape(vocab.shown(s, name))}</termDisplayName></{group}>"
                 f"</{group}List></ns2:{common}>"
                 '<ns2:collectionspace_core xmlns:ns2="http://collectionspace.org/collectionspace_core/">'
+                f"<uri>{vocab.term_uri(service, name)}</uri>"
                 f"<workflowState>{'deleted' if state == 'deleted' else 'project'}</workflowState>"
                 "</ns2:collectionspace_core></document>")
 
@@ -438,12 +442,39 @@ def find_relations(request: Request) -> Response:
     if (refused := _gate(request, "relations", "R")):
         return refused
     q = request.query_params
+    if q.get("prd") == "hasBroader":
+        return _broader(request, q.get("sbj"))
     # Real CollectionSpace names relation results <relation-list-item>, unlike other lists' <list-item>.
     items = "".join(f"<relation-list-item><csid>{c}</csid></relation-list-item>"
                     for c, r in store_of(request).relations.items()
                     if r["subjectCsid"] == q.get("sbj") and r["objectCsid"] == q.get("obj"))
     return _xml(f'<ns2:relations-common-list xmlns:ns2="http://collectionspace.org/services/relation">{items}'
                 "</ns2:relations-common-list>")
+
+
+def _place_end(s: Store, name: str) -> str:
+    """A relation's subject or object when it's a place term, as CollectionSpace lists it."""
+    return (f"<uri>{vocab.term_uri('placeauthorities', name)}</uri><csid>{vocab.term_csid(name)}</csid>"
+            f"<refName>{escape(vocab.ref(s, 'placeauthorities', 'place', name))}</refName>"
+            f"<name>{escape(vocab.shown(s, name))}</name><documentType>Placeitem</documentType>")
+
+
+def _broader(request: Request, sbj: str | None) -> Response:
+    """relations?sbj=<place csid>&prd=hasBroader: the place's broader place (none at the top), the shape PAHMA's server
+    answers. Walking up until no item comes back gives the place hierarchy."""
+    s = store_of(request)
+    name = vocab.place_by_csid(sbj)
+    broader = vocab.PLACES.get(name) if name else None
+    item = ""
+    if name and broader:
+        csid = vocab.term_csid(f"hasBroader:{name}")
+        item = (f"<relation-list-item><uri>/relations/{csid}</uri><csid>{csid}</csid>"
+                f"<subjectCsid>{vocab.term_csid(name)}</subjectCsid><relationshipType>hasBroader</relationshipType>"
+                f"<predicate>hasBroader</predicate><objectCsid>{vocab.term_csid(broader)}</objectCsid>"
+                f"<subject>{_place_end(s, name)}</subject><object>{_place_end(s, broader)}</object>"
+                "</relation-list-item>")
+    return _xml('<ns2:relations-common-list xmlns:ns2="http://collectionspace.org/services/relation">'
+                f"<totalItems>{1 if item else 0}</totalItems>{item}</ns2:relations-common-list>")
 
 
 @app.post("/cspace-services/relations")
@@ -463,10 +494,11 @@ async def create_relation(request: Request) -> Response:
 
 @app.get("/cspace-services/collectionobjects/{csid}")
 def get_object(csid: str, request: Request) -> Response:
-    """An Object record: its number, and for the sample sensitive objects the fields PAHMA's rules read, where PAHMA
-    keeps them (its UI profile, cspace-ui-plugin-profile-pahma): the status and the legacy department are refNames in
-    collectionobjects_pahma; access limitations are in collectionobjects_anthropology, the type and level stored as
-    option keys (displayVisualRestriction, restriction)."""
+    """An Object record: its number, and for the sample sensitive objects the fields PAHMA's public portal ETL reads,
+    where PAHMA keeps them (its UI profile, cspace-ui-plugin-profile-pahma): the object name, usage (context of use) and
+    brief description as text in collectionobjects_common; the status, legacy department and field collection place
+    as refNames in collectionobjects_pahma. Access limitations are in collectionobjects_anthropology, the type and level
+    stored as option keys (displayVisualRestriction, restriction)."""
     if (refused := _gate(request, "collectionobjects", "R")):
         return refused
     s = store_of(request)
@@ -477,10 +509,19 @@ def get_object(csid: str, request: Request) -> Response:
     statuses = "".join(f"<pahmaObjectStatus>{escape(vocab.ref(s, 'vocabularies', 'pahmaObjectStatuses', x))}"
                        "</pahmaObjectStatus>" for x in sens.get("objectStatus", []))
     dept = sens.get("department")
+    place = sens.get("fieldCollectionPlace")
     pahma = ((f"<pahmaObjectStatusList>{statuses}</pahmaObjectStatusList>" if statuses else "")
              + (f"<pahmaTmsLegacyDepartment>{escape(vocab.ref(s, 'vocabularies', 'pahmaTmsLegacyDepartments', dept))}"
                 "</pahmaTmsLegacyDepartment>" if dept else "")
-             + (f"<nagpraStatus>{escape(sens['nagpraStatus'])}</nagpraStatus>" if sens.get("nagpraStatus") else ""))
+             + (f"<pahmaFieldCollectionPlaceList><pahmaFieldCollectionPlace>"
+                f"{escape(vocab.ref(s, 'placeauthorities', 'place', place))}</pahmaFieldCollectionPlace>"
+                "</pahmaFieldCollectionPlaceList>" if place else ""))
+    common = ((f"<objectNameList><objectNameGroup><objectName>{escape(sens['objectName'])}</objectName>"
+               "</objectNameGroup></objectNameList>" if sens.get("objectName") else "")
+              + (f"<briefDescriptions><briefDescription>{escape(sens['briefDescription'])}</briefDescription>"
+                 "</briefDescriptions>" if sens.get("briefDescription") else "")
+              + (f"<usageGroupList><usageGroup><usage>{escape(sens['usage'])}</usage></usageGroup></usageGroupList>"
+                 if sens.get("usage") else ""))
     restrictions = "".join(f"<accessRestrictionGroup><accessRestrictionType>{escape(a['type'])}"
                            f"</accessRestrictionType><accessRestrictionLevel>{escape(a['level'])}"
                            "</accessRestrictionLevel></accessRestrictionGroup>"
@@ -488,7 +529,7 @@ def get_object(csid: str, request: Request) -> Response:
     anthropology = f"<accessRestrictionGroupList>{restrictions}</accessRestrictionGroupList>" if restrictions else ""
     return _xml('<document name="collectionobjects">'
                 '<ns2:collectionobjects_common xmlns:ns2="http://collectionspace.org/services/collectionobject">'
-                f"<objectNumber>{escape(o['objectNumber'])}</objectNumber></ns2:collectionobjects_common>"
+                f"<objectNumber>{escape(o['objectNumber'])}</objectNumber>{common}</ns2:collectionobjects_common>"
                 '<ns2:collectionobjects_pahma '
                 'xmlns:ns2="http://collectionspace.org/services/collectionobject/local/pahma">'
                 f"{pahma}</ns2:collectionobjects_pahma>"
@@ -530,15 +571,13 @@ async def create_group(request: Request) -> Response:
 @app.get("/cspace-services/{service}")
 def authority_vocabularies(service: str, request: Request) -> Response:
     """The vocabularies of an authority. Like PAHMA's server: local Persons and Organizations only (no "shared")."""
-    import uuid
-
     if service not in ("personauthorities", "orgauthorities"):
         return Response(status_code=404)
     if (refused := _gate(request, service, "R")):
         return refused
     short, name = (("person", "Local Persons") if service == "personauthorities"
                    else ("organization", "Local Organizations"))
-    item = (f"<list-item><csid>{uuid.uuid5(uuid.NAMESPACE_URL, service)}</csid><shortIdentifier>{short}"
+    item = (f"<list-item><csid>{vocab.vocabulary_csid(service)}</csid><shortIdentifier>{short}"
             f"</shortIdentifier><displayName>{name}</displayName></list-item>")
     return _xml(f"{_LIST}{item}</ns2:abstract-common-list>")
 
