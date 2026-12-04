@@ -114,16 +114,59 @@ def test_a_sensitive_object_carries_pahmas_fields(client: TestClient) -> None:
         ":item:name(culturallysensitive1400000000000)'culturally sensitive'")
     assert human_remains.find(".//responsibleDepartment") is None
 
-    nagpra = get("12-2002")
-    assert nagpra.findtext(f"{pahma}/nagpraStatus") == "under NAGPRA review"
-    group = nagpra.find(f"{anthro}/accessRestrictionGroupList/accessRestrictionGroup")
+    restricted = get("12-2002")
+    assert restricted.find(".//nagpraStatus") is None
+    group = restricted.find(f"{anthro}/accessRestrictionGroupList/accessRestrictionGroup")
     assert group is not None
     assert (group.findtext("accessRestrictionType"), group.findtext("accessRestrictionLevel")) == \
         ("displayVisualRestriction", "restriction")
-    assert nagpra.find(f"{pahma}/accessRestrictionGroupList") is None
+    assert restricted.find(f"{pahma}/accessRestrictionGroupList") is None
+
+    common = "{http://collectionspace.org/services/collectionobject}collectionobjects_common"
+    burial = get("12-2004")
+    assert burial.findtext(f"{common}/usageGroupList/usageGroup/usage") == "burial"
+    assert burial.findtext(f"{pahma}/pahmaFieldCollectionPlaceList/pahmaFieldCollectionPlace") == (
+        "urn:cspace:pahma.cspace.berkeley.edu:placeauthorities:name(place)"
+        ":item:name(AlamedaCountyCalifornia1400000000000)'Alameda County, California'")
+    charm = get("12-2006")
+    assert charm.findtext(f"{common}/objectNameList/objectNameGroup/objectName") == "charm stone"
+    assert get("12-2007").findtext(f"{common}/briefDescriptions/briefDescription") == "Found with human remains"
 
     deleted = next(c for c, o in store.objects.items() if o["deleted"])
     assert client.get(f"/cspace-services/collectionobjects/{deleted}", auth=ADMIN).status_code == 404
+
+
+def test_walking_a_places_broader_places_gives_the_place_hierarchy(client: TestClient) -> None:
+    """As on PAHMA's server: the place term's uri ends with its CSID; relations?sbj=<csid>&prd=hasBroader lists its
+    broader place (subject and object with csid, refName and name), and nothing at the top."""
+    r = client.get("/cspace-services/placeauthorities/urn:cspace:name(place)/items/"
+                   "urn:cspace:name(AlamedaCountyCalifornia1400000000000)", auth=ADMIN)
+    assert r.status_code == 200
+    term = SafeET.fromstring(r.content)
+    csid = (term.findtext(".//uri") or "").rsplit("/", 1)[-1]
+    assert (term.findtext(".//termDisplayName"), term.findtext(".//shortIdentifier")) == \
+        ("Alameda County, California", "AlamedaCountyCalifornia1400000000000")
+    chain = ["Alameda County, California"]
+    while True:
+        rel = SafeET.fromstring(client.get("/cspace-services/relations", params={"sbj": csid, "prd": "hasBroader"},
+                                           auth=ADMIN).content)
+        items = rel.findall("relation-list-item")
+        if not items:
+            break
+        assert len(items) == 1 and items[0].findtext("subjectCsid") == csid
+        assert items[0].findtext("relationshipType") == "hasBroader"
+        assert items[0].findtext("object/documentType") == "Placeitem"
+        assert (items[0].findtext("object/refName") or "").endswith(f"'{items[0].findtext('object/name')}'")
+        csid = items[0].findtext("object/csid") or ""
+        chain.append(items[0].findtext("object/name") or "")
+    assert list(reversed(chain)) == ["The Americas", "North America", "United States", "California",
+                                     "Alameda County, California"]
+    unknown = client.get("/cspace-services/relations", params={"sbj": "no-such-csid", "prd": "hasBroader"},
+                         auth=ADMIN)
+    assert "<relation-list-item>" not in unknown.text
+    assert client.get("/cspace-services/placeauthorities/urn:cspace:name(place)/items/urn:cspace:name(nowhere)",
+                      auth=ADMIN).status_code == 404
+    assert client.get("/cspace-services/relations", params={"sbj": csid, "prd": "hasBroader"}).status_code == 401
 
 
 def test_the_location_keeps_the_museums_prefix() -> None:

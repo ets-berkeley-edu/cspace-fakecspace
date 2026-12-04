@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import uuid
 from typing import Any
 
 from .store import Store
@@ -13,6 +14,19 @@ ORGS = ["Phoebe A. Hearst Museum of Anthropology", "University of California at 
 # A few terms of the languages vocabulary (the real one is much longer).
 LANGUAGES = {"eng": "English", "spa": "Spanish", "fre": "French", "ger": "German", "chi": "Chinese", "jpn": "Japanese",
              "haw": "Hawaiian", "nav": "Navajo"}
+# A few places of PAHMA's place authority (vocabulary "place"), each with its broader place, as PAHMA links them with
+# hasBroader relations. PAHMA's public portal ETL reads an object's first field collection place and its broader places
+# (the place hierarchy) to tell objects from US sites.
+PLACES: dict[str, str | None] = {
+    "The Americas": None,
+    "North America": "The Americas",
+    "United States": "North America",
+    "California": "United States",
+    "Alameda County, California": "California",
+    "South America": "The Americas",
+    "Peru": "South America",
+    "Cusco, Peru": "Peru",
+}
 # Short identifiers the BMU's tests and examples have always used; other terms get one made from the name.
 SHORT_IDS = {"Leslie Freund": "7475"}
 
@@ -35,8 +49,29 @@ def ref(store: Store, service: str, vocab: str, name: str) -> str:
     return f"urn:cspace:{domain(store)}:{service}:name({vocab}):item:name({short(name)})'{shown(store, name)}'"
 
 
+AUTHORITIES = ("personauthorities", "orgauthorities", "placeauthorities")
+
+
 def term_names(service: str) -> list[str]:
-    return PEOPLE if service == "personauthorities" else ORGS
+    return {"personauthorities": PEOPLE, "orgauthorities": ORGS, "placeauthorities": list(PLACES)}[service]
+
+
+def term_csid(name: str) -> str:
+    """A term's CSID (the same in every museum and after a reset)."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, name))
+
+
+def vocabulary_csid(service: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, service))
+
+
+def term_uri(service: str, name: str) -> str:
+    """A term's uri, as CollectionSpace gives it in collectionspace_core and in relation lists."""
+    return f"/{service}/{vocabulary_csid(service)}/items/{term_csid(name)}"
+
+
+def place_by_csid(csid: str | None) -> str | None:
+    return next((n for n in PLACES if term_csid(n) == csid), None)
 
 
 def language_name(store: Store, code: str) -> str:

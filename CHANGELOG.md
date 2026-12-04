@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0
+
+The sample sensitive Objects follow the tests of PAHMA's public portal ETL (cspace-solr-ucb
+`pahma/mergeObjectsAndMediaPAHMA.py`), which the BMU now mirrors. A client that read `nagpraStatus` must change: the
+BMU's `tenants/pahma.yaml` did.
+
+- `nagpraStatus` is gone. PAHMA has no such element; its NAGPRA fields are in `collectionobjects_nagpra`, and the ETL
+  doesn't read them.
+- 12-2002 is now culturally sensitive in a department other than Human Remains (it keeps its display restriction).
+  New: 12-2004 (US site, usage burial), 12-2005 (usage burial, not a US site: not sensitive), 12-2006 (US site, named
+  charm stone) and 12-2007 (US site, "human remains" in its description).
+- `GET collectionobjects/<csid>` adds, where PAHMA keeps them: `collectionobjects_common`'s
+  `objectNameList/objectNameGroup/objectName`, `briefDescriptions/briefDescription` and
+  `usageGroupList/usageGroup/usage` (text), and `collectionobjects_pahma`'s
+  `pahmaFieldCollectionPlaceList/pahmaFieldCollectionPlace` (a place refName).
+- Place terms: `GET placeauthorities/urn:cspace:name(place)/items/urn:cspace:name(<short id>)` (and the term search)
+  for a few places (`vocab.PLACES`). `relations?sbj=<place csid>&prd=hasBroader` lists a place's broader place, with
+  the subject and object's `csid`, `refName` and `name`, as PAHMA's server does; walking up gives the place hierarchy.
+  `accountperms` lists `placeauthorities`.
+- A term's `collectionspace_core` has its `uri` (`/<authority>/<vocabulary csid>/items/<term csid>`), for Person and
+  Organization terms too.
+
 ## 0.4.0
 
 `GET collectionobjects/<csid>` returns the sample sensitive Objects (12-2001 to 12-2003) in the shape PAHMA stores

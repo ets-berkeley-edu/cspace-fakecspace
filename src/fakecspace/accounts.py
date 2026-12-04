@@ -25,7 +25,7 @@ ADMINS = {user: USERS[user] for user in ("admin", "pahma-admin", "viewer")}
 ADMIN_MUSEUMS: dict[str, set[str]] = {"admin": set(TENANT_IDS), "pahma-admin": {"pahma"}, "viewer": set()}
 
 RESOURCES = ("media", "relations", "collectionobjects", "groups", "personauthorities", "orgauthorities",
-             "vocabularies", "structureddates")
+             "placeauthorities", "vocabularies", "structureddates")
 _ACTIONS = {"admin": "CRUDL", "limited": "CRUDL", "reader": "RL", "intern": "", "newstaff": "RL",
             "bmureader": "RL", "serena": "RL", "pahma-admin": "RL", "viewer": "RL"}
 
