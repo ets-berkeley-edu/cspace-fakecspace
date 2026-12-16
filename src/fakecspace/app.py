@@ -7,8 +7,8 @@ It implements what the Bulk Media Uploader (BMU) and Serena (the media server) c
   and the languages vocabulary, and the date parser (structureddates)
 - PAHMA's place hierarchy: place terms and their hasBroader relations (relations?sbj=<place csid>&prd=hasBroader)
 - records: GET, and POST for Media, Objects, Relations and groups; PUT media/<csid>/blob attaches a file
-- files: media/<csid>/blob/content, media/<csid>/blob/derivatives/<name>/content, blobs/<csid>, and
-  blobs/<csid>/derivatives/<name>/content
+- files: media/<csid>/blob/content, media/<csid>/blob/derivatives/<name>/content, blobs/<csid>,
+  blobs/<csid>/content and blobs/<csid>/derivatives/<name>/content
 and development hooks under /_fake (hooks.py). State is in memory, one store per museum (store.py).
 
 Run: uvicorn fakecspace.app:app --port 8180
@@ -418,21 +418,30 @@ def get_blob(csid: str, request: Request) -> Response:
     if (refused := _gate(request, "media", "R")):
         return refused
     s = store_of(request)
-    known = s.blobs.get(csid)
-    if s.media_of_blob(csid) is None and known is None:
+    known, holder = s.blobs.get(csid), s.holder_of_blob(csid)
+    if holder is None and known is None:
         return Response(status_code=404)
     extra = ""
     if known:
         extra = (f"<name>{escape(known.get('name') or '')}</name><length>{known.get('size', 0)}</length>"
                  f"<mimeType>{escape(known.get('type') or '')}</mimeType>")
+    # A Blob has a workflow state of its own: soft-deleting its Media record doesn't change it.
+    loose = s.loose_blobs.get(csid)
+    core = _core(loose if loose is not None else Media(csid, updated_at=holder.updated_at if holder else now()))
     return _xml('<document name="blobs"><ns2:blobs_common xmlns:ns2="http://collectionspace.org/services/blob">'
-                f"<csid>{csid}</csid>{extra}</ns2:blobs_common></document>")
+                f"<csid>{csid}</csid>{extra}</ns2:blobs_common>{core}</document>")
+
+
+@app.get("/cspace-services/blobs/{csid}/content")
+def get_blob_original(csid: str, request: Request) -> Response:
+    """A Blob's original file."""
+    return _gate(request, "media", "R") or _serve(store_of(request).holder_of_blob(csid), "content")
 
 
 @app.get("/cspace-services/blobs/{csid}/derivatives/{name}/content")
 def get_blob_derivative(csid: str, name: str, request: Request) -> Response:
     """A Blob's derivative. Real CollectionSpace makes resized JPEGs; the simulator serves the file itself."""
-    return _gate(request, "media", "R") or _serve(store_of(request).media_of_blob(csid), name)
+    return _gate(request, "media", "R") or _serve(store_of(request).holder_of_blob(csid), name)
 
 
 # --- Objects, relations and groups

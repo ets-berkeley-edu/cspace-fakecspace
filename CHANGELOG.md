@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+What Serena's placeholder image from a Blob CSID needs (cspace-media-server, MON-81). Only additions: no client has to
+change.
+
+- `GET blobs/<csid>/content`: a Blob's original file.
+- `GET blobs/<csid>` has a `collectionspace_core` with the Blob's own `workflowState`, which a Media record's soft
+  delete doesn't change.
+- `POST /_fake/blobs`: a Blob that no Media record holds (PAHMA's placeholder image is one), in any workflow state, and
+  with only some of its files if `files` names them. PAHMA's older images have no Small or FullHD.
+
 ## 0.5.0
 
 The sample sensitive Objects follow the tests of PAHMA's public portal ETL (cspace-solr-ucb

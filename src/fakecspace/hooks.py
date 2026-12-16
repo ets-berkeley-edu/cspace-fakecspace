@@ -7,6 +7,8 @@ or path prefix, as for CollectionSpace's endpoints), except /_fake/reset, which 
   POST   /_fake/media              {"csid", "kind": image|card|pdf|3D, "state"?, "blob"?, "identification"?, "band"?,
                                    "access"?: public|restricted, "museum"?: whose store (else the request's)}: a
                                    Media record with sample files (a record the store already has is kept as it is)
+  POST   /_fake/blobs              {"csid", "state"?, "band"?, "files"?: ["content", "Medium", ...], "museum"?}: a Blob
+                                   that no Media record holds, with every file, or only the ones named (kept if known)
   POST   /_fake/delete/<csid>      soft-delete a Media record (the Media service still returns it)
   POST   /_fake/undelete/<csid>    undo a soft delete
   POST   /_fake/replace/<csid>     replace its file (a record with a Blob gets a new Blob CSID)
@@ -89,6 +91,26 @@ async def add_media(request: Request) -> JSONResponse:
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
     return JSONResponse({"csid": media.csid, "files": sorted(media.files)})
+
+
+@router.post("/blobs")
+async def add_blob(request: Request) -> JSONResponse:
+    body: dict[str, Any] = await request.json()
+    named = body.get("museum")
+    if named is not None and named not in stores:
+        raise HTTPException(400, f"unknown museum {named}: one of {', '.join(stores)}")
+    s = stores[named] if named else store_of(request)
+    existing = s.holder_of_blob(body["csid"])
+    if existing is not None:
+        return JSONResponse({"csid": body["csid"], "files": sorted(existing.files), "kept": True})
+    band = body.get("band")
+    if band is not None and band not in bands.ORIGINALS:
+        raise HTTPException(400, f"unknown band {band}: one of {', '.join(bands.ORIGINALS)}")
+    try:
+        blob = s.add_blob(body["csid"], body.get("state", "project"), band=band, files=body.get("files"))
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    return JSONResponse({"csid": blob.csid, "files": sorted(blob.files)})
 
 
 def _known(s: Store, csid: str) -> Media:

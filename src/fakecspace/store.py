@@ -14,6 +14,7 @@ from __future__ import annotations
 import threading
 import uuid
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -158,6 +159,8 @@ class Store:
             self.objects: dict[str, dict[str, Any]] = {}
             self.media: MediaTable = MediaTable()
             self.blobs: dict[str, dict[str, Any]] = {}  # Blobs made by an upload: name, size, type, media
+            # Blobs no Media record holds (/_fake/blobs), by Blob CSID: their state and files, as a Media record's.
+            self.loose_blobs: dict[str, Media] = {}
             self.relations: dict[str, dict[str, str]] = {}
             self.groups: dict[str, dict[str, Any]] = {}
             self.rules: list[Rule] = []  # failures on demand (/_fake/fail)
@@ -213,6 +216,27 @@ class Store:
     def media_of_blob(self, blob: str) -> Media | None:
         with self.lock:
             return next((m for m in self.media.values() if m.blob == blob), None)
+
+    def add_blob(self, csid: str, state: str = "project", shade: int = 128, band: str | None = None,
+                 files: Iterable[str] | None = None) -> Media:
+        """A Blob that no Media record holds, with an image's sample files, or only the named ones ("content", the
+        original, or a derivative): CollectionSpace didn't always make every derivative it makes today."""
+        wanted = tuple(files) if files is not None else ("content", *DERIVATIVES)
+        unknown = [name for name in wanted if name not in ("content", *DERIVATIVES)]
+        if unknown:
+            raise ValueError(f"unknown files: {', '.join(unknown)}")
+        if band is not None:
+            bands.prepare(band)
+        image = None if band is not None else samples.png(shade=shade)
+        type_ = "image/jpeg" if band is not None else "image/png"
+        blob = Media(csid, state, {name: (image, type_) for name in wanted}, csid, band=band)
+        with self.lock:
+            self.loose_blobs[csid] = blob
+        return blob
+
+    def holder_of_blob(self, blob: str) -> Media | None:
+        """Where a Blob's files are: its Media record, or the Blob itself when no Media record holds it."""
+        return self.media_of_blob(blob) or self.loose_blobs.get(blob)
 
     def fail(self, path: str = "", status: int = 500, times: int = 1, *, step: str = "", match: str = "",
              effect: str = "", agent: str = "") -> Rule:
