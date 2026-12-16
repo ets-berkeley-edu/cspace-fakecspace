@@ -126,3 +126,28 @@ def test_a_record_added_for_another_museum(client: TestClient) -> None:
 def test_an_uploaded_files_kind(content_type: str, kind: str) -> None:
     from fakecspace.store import kind_of
     assert kind_of(content_type) == kind
+
+
+def test_a_blob_that_no_media_record_holds(client: TestClient) -> None:
+    r = client.post("/_fake/blobs", json={"csid": "b-9", "files": ["content", "Thumbnail", "Medium", "OriginalJpeg"]})
+    assert r.json() == {"csid": "b-9", "files": ["Medium", "OriginalJpeg", "Thumbnail", "content"]}
+    assert client.get("/cspace-services/blobs/b-9/content", auth=SERENA).content.startswith(b"\x89PNG")
+    assert client.get("/cspace-services/blobs/b-9/derivatives/Medium/content", auth=SERENA).status_code == 200
+    assert client.get("/cspace-services/blobs/b-9/derivatives/Small/content", auth=SERENA).status_code == 404
+    assert "<workflowState>project</workflowState>" in client.get("/cspace-services/blobs/b-9", auth=SERENA).text
+    found = client.get('/cspace-services/media?as=media_common:blobCsid="b-9"', auth=SERENA)
+    assert "<list-item>" not in found.text
+    assert client.post("/_fake/blobs", json={"csid": "b-9"}).json()["kept"] is True
+    client.post("/_fake/blobs", json={"csid": "b-8", "state": "deleted"})
+    assert "<workflowState>deleted</workflowState>" in client.get("/cspace-services/blobs/b-8", auth=SERENA).text
+    for bad in ({"csid": "b-7", "files": ["Huge"]}, {"csid": "b-7", "band": "2MB"}, {"csid": "b-7", "museum": "x"}):
+        assert client.post("/_fake/blobs", json=bad).status_code == 400
+
+
+def test_a_media_records_blob_has_its_own_files_and_state(client: TestClient) -> None:
+    client.post("/_fake/media", json={"csid": "m-1", "blob": "b-1"})
+    client.post("/_fake/delete/m-1")
+    assert client.get("/cspace-services/blobs/b-1/content", auth=SERENA).status_code == 200
+    assert "<workflowState>project</workflowState>" in client.get("/cspace-services/blobs/b-1", auth=SERENA).text
+    assert client.get("/cspace-services/blobs/b-0/content", auth=SERENA).status_code == 404
+    assert client.get("/cspace-services/blobs/b-1/content").status_code == 401

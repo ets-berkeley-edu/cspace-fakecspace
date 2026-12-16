@@ -23,8 +23,8 @@ of the simulator.
   `PUT media/<csid>/blob`, Objects, Relations, groups, Person, Organization and Place terms, the languages
   vocabulary, and the date parser. A few places of PAHMA's place hierarchy, each linked to its broader place
   (`relations?sbj=<place csid>&prd=hasBroader`).
-- **Files**: `media/<csid>/blob/content`, `media/<csid>/blob/derivatives/<name>/content`, `blobs/<csid>` and
-  `blobs/<csid>/derivatives/<name>/content`. A file uploaded the BMU's way is served as the original and as every
+- **Files**: `media/<csid>/blob/content`, `media/<csid>/blob/derivatives/<name>/content`, `blobs/<csid>`,
+  `blobs/<csid>/content` and `blobs/<csid>/derivatives/<name>/content`. A file uploaded the BMU's way is served as the original and as every
   derivative (Thumbnail, Small, Medium, FullHD, OriginalJpeg). A file over 5 MB isn't kept: the record then has no
   file.
 - **Development hooks** under `/_fake` (`src/fakecspace/hooks.py` lists them): reset, sample sets, records with
