@@ -266,14 +266,18 @@ def search_terms(service: str, vocabulary: str, request: Request) -> Response:
         return Response(status_code=404)
     if (refused := _gate(request, service, "R")):
         return refused
-    q = request.query_params.get("pt", "").lower()
-    matches = [n for n in vocab.term_names(service)
-               if q in vocab.shown(s, n).lower() and vocab.short(n) not in s.term_states]  # wf_deleted=false
+    names = [n for n in vocab.term_names(service) if vocab.short(n) not in s.term_states]  # wf_deleted=false
+    text = request.query_params.get("pt", "")
+    if text.strip():  # CollectionSpace ignores pgSz here, and gives the number returned as the total
+        page = vocab.search_names(s, names, text)
+        total = len(page)
+    else:
+        page, total = _page(names, request), len(names)
     items = "".join(f"<list-item><csid>{vocab.term_csid(n)}</csid>"
                     f"<termDisplayName>{escape(vocab.shown(s, n))}</termDisplayName>"
                     f"<refName>{escape(vocab.ref(s, service, vocabulary, n))}</refName></list-item>"
-                    for n in _page(matches, request))
-    return _xml(f"{_LIST}<totalItems>{len(matches)}</totalItems>{items}</ns2:abstract-common-list>")
+                    for n in page)
+    return _xml(f"{_LIST}<totalItems>{total}</totalItems>{items}</ns2:abstract-common-list>")
 
 
 @app.get("/cspace-services/{service}/urn:cspace:name({vocabulary})/items/urn:cspace:name({short})")

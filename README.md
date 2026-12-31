@@ -23,6 +23,10 @@ of the simulator.
   `PUT media/<csid>/blob`, Objects, Relations, groups, Person, Organization and Place terms, the languages
   vocabulary, and the date parser. A few places of PAHMA's place hierarchy, each linked to its broader place
   (`relations?sbj=<place csid>&prd=hasBroader`).
+- **Searching terms by name** (`.../items?pt=<text>`), as each museum's server does: PAHMA, UCJEPS and the Botanical
+  Garden match only the start of a name (`leslie`, not `freund`) unless the text starts with `*` (`*freund`); BAMPFA and
+  Cinefiles match anywhere. It ignores `pgSz`, returns at most 100 terms (425 at the Botanical Garden) and gives the
+  number returned as `totalItems`.
 - **Files**: `media/<csid>/blob/content`, `media/<csid>/blob/derivatives/<name>/content`, `blobs/<csid>`,
   `blobs/<csid>/content` and `blobs/<csid>/derivatives/<name>/content`. A file uploaded the BMU's way is served as the original and as every
   derivative (Thumbnail, Small, Medium, FullHD, OriginalJpeg). A file over 5 MB isn't kept: the record then has no
