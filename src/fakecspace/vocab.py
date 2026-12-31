@@ -56,6 +56,37 @@ def term_names(service: str) -> list[str]:
     return {"personauthorities": PEOPLE, "orgauthorities": ORGS, "placeauthorities": list(PLACES)}[service]
 
 
+# How each museum's CollectionSpace searches authority terms by name (pt), from its tenant bindings: whether a search
+# matches only the start of a name (ptStartingWildcard is false), and the most terms it returns
+# (maxListItemsReturnedLimitOnJdbcQueries; 100 unless the museum sets its own).
+START_ONLY = frozenset({"botgarden", "pahma", "ucjeps"})
+SEARCH_LIMIT = 100
+SEARCH_LIMITS = {"botgarden": 425}
+
+
+def _name_pattern(museum: str, text: str) -> re.Pattern[str]:
+    """What a term search's text matches, by the rules of CollectionSpace's NuxeoRepositoryClientImpl.getFilteredJDBC:
+    it makes an SQL ILIKE pattern, in which % is any text and _ any one character."""
+    if museum in START_ONLY:
+        if text.startswith("*"):
+            text = "%" + text[1:]
+    else:  # matches anywhere, unless the text starts with the anchor
+        text = text[1:] if text.startswith("^") else "%" + text
+    if len(text) > 2:  # in one or two characters, * is an ordinary character
+        text = text[0] + text[1:].replace("*", "%")
+    text = text[:-1] if len(text) > 1 and text.endswith("^") else text + "%"
+    parts = re.findall(r"\\.|.", text, re.DOTALL)  # a backslash makes the next character an ordinary one
+    regex = "".join({"%": ".*", "_": "."}.get(p) or re.escape(p[-1]) for p in parts)
+    return re.compile(regex, re.IGNORECASE | re.DOTALL)
+
+
+def search_names(store: Store, names: list[str], text: str) -> list[str]:
+    """The terms a search by name returns: at most the museum's limit, then in order of display name."""
+    pattern = _name_pattern(store.museum, text)
+    found = [n for n in names if pattern.fullmatch(shown(store, n))]
+    return sorted(found[:SEARCH_LIMITS.get(store.museum, SEARCH_LIMIT)], key=lambda n: shown(store, n).lower())
+
+
 def term_csid(name: str) -> str:
     """A term's CSID (the same in every museum and after a reset)."""
     return str(uuid.uuid5(uuid.NAMESPACE_URL, name))

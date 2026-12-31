@@ -112,7 +112,7 @@ def test_media_searches(client: TestClient) -> None:
 
 def test_terms_languages_and_dates(client: TestClient) -> None:
     people = client.get("/cspace-services/personauthorities/urn:cspace:name(person)/items",
-                        params={"pt": "freund"}, auth=ADMIN).text
+                        params={"pt": "leslie"}, auth=ADMIN).text
     assert "Leslie Freund" in people and "name(7475)" in people
     client.post("/_fake/rename-term", params={"name": "Leslie Freund", "to": "Leslie F."})
     term = client.get("/cspace-services/personauthorities/urn:cspace:name(person)/items/urn:cspace:name(7475)",

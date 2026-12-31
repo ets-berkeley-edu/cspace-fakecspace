@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+
+Searching Person, Organization and Place terms by name (`pt`) follows CollectionSpace (services,
+`NuxeoRepositoryClientImpl.getFilteredJDBC`) and each museum's tenant bindings. A client that searches PAHMA's or
+UCJEPS's terms for text inside a name must change: search for the start of the name, or put `*` first.
+
+- PAHMA, UCJEPS and the Botanical Garden match only the start of a name; a leading `*` makes it match anywhere.
+  BAMPFA and Cinefiles match anywhere; a leading `^` makes it match only the start.
+- At every museum, `*` inside the text stands for any text, and a trailing `^` means the name ends there.
+- A search ignores `pgSz`, returns at most the museum's limit (100; 425 at the Botanical Garden), sorted by name, and
+  gives the number returned as `totalItems`, so a list that was cut off doesn't say so.
+- Without `pt`, or with a blank one, the list is paged as before.
+
 ## 0.6.0
 
 What Serena's placeholder image from a Blob CSID needs (cspace-media-server, MON-81). Only additions: no client has to
